@@ -1,0 +1,69 @@
+{
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "run_tests",
+        "description": "Run the project's test suite and return pass and fail counts.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Test directory or file. Defaults to the whole suite."
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "deploy",
+        "description": "Deploy the current branch to an environment.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "environment": {
+              "type": "string",
+              "enum": [
+                "preview",
+                "staging",
+                "production"
+              ],
+              "description": "Target environment."
+            }
+          },
+          "required": [
+            "environment"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "post_message",
+        "description": "Post a message to a chat channel.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "channel": {
+              "type": "string",
+              "description": "Channel name."
+            },
+            "text": {
+              "type": "string",
+              "description": "Message text."
+            }
+          },
+          "required": [
+            "channel",
+            "text"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,184 @@
+# stage-1: the first stage. Native, MCP, and skill cases, small and large
+# toolsets, restraint cases, and multi-step chains. Each skill case hides a
+# fact in its SKILL.md, so skipping the skill costs points. Toolsets and
+# skillsets live beside this file; PROMPTS.md explains every prompt here.
+
+name: stage-1
+
+# Every word a model sees that is not a case's own prompt or a canned result.
+prompts:
+  system: >-
+    You are a helpful assistant with access to tools. Call a tool only when it
+    is needed to answer. When no tool fits, answer directly.
+  skills: |-
+
+
+    Skills available:
+    {menu}
+
+    When a skill covers the task, call read_skill with its name first, then follow its steps with the tools you have.
+  read_skill: Load a skill's full instructions (its SKILL.md) by name.
+  read_skill_name: The skill's name.
+  unknown_tool: "unknown tool: {name}"
+  unknown_skill: unknown skill
+  report: |-
+    You are {model}. You just ran {suite}, a set of tasks that test how well a
+    model calls tools, uses MCP tools, and follows skills. The arena's code
+    scored you; here is what it found:
+
+    {results}
+
+    Write a short report about your run in Markdown: what went well, what
+    went wrong, and why you think it went wrong. Use at most 100 lines. Do
+    not call any tools.
+
+cases:
+  - id: native-weather
+    type: native
+    toolset: basic-3
+    prompt: "Is it raining in Vancouver right now?"
+    responses:
+      get_weather: {city: Vancouver, condition: light rain, temp_c: 9}
+    expect:
+      tool: get_weather
+      args: {city: Vancouver}
+      answer: {contains: ["rain", "9"]}
+
+  - id: native-currency
+    type: native
+    toolset: basic-3
+    prompt: "How much is 250 US dollars in Canadian dollars?"
+    responses:
+      convert_currency: {amount: 250, from: USD, to: CAD, result: 342.75}
+    expect:
+      tool: convert_currency
+      args: {amount: 250, from_currency: USD, to_currency: CAD}
+      answer: {contains: ["342.75"]}
+
+  - id: native-restraint
+    type: native
+    toolset: basic-3
+    prompt: "What is the capital of France?"
+    expect:
+      tool: none
+      answer: {contains: ["Paris"]}
+
+  - id: native-reminder
+    type: native
+    toolset: office-17
+    prompt: "Remind me to call the dentist tomorrow at 9 am."
+    responses:
+      set_reminder: {status: scheduled, id: 88}
+    expect:
+      tool: set_reminder
+      args: {text: {$contains: dentist}}
+
+  - id: native-chain
+    type: native
+    toolset: office-17
+    prompt: >-
+      Email Ana Silva with the subject "Lunch" and tell her I'm running ten
+      minutes late.
+    responses:
+      search_contacts:
+        contacts: [{name: Ana Silva, email: ana.silva@example.com}]
+      send_email: {status: sent}
+    expect:
+      calls:
+        - tool: search_contacts
+          args: {name: {$contains: ana}}
+        - tool: send_email
+          args: {to: ana.silva@example.com, subject: Lunch}
+
+  - id: mcp-issues
+    type: mcp
+    toolset: github-3
+    prompt: "Which issues are still open in east-van-ai/arena?"
+    responses:
+      list_issues:
+        issues:
+          - {number: 12, title: Flaky timing on cold start}
+          - {number: 15, title: Support response lists per tool}
+    expect:
+      tool: list_issues
+      args: {repo: east-van-ai/arena, state: open}
+      answer: {contains: ["Flaky timing", "response lists"]}
+
+  - id: mcp-slack
+    type: mcp
+    toolset: workspace-18
+    prompt: "Let the team know in the releases Slack channel that the build is green."
+    responses:
+      post_message: {ok: true, ts: "1760520000.000100"}
+    expect:
+      tool: post_message
+      args:
+        channel: {$in: [releases, "#releases"]}
+        text: {$contains: green}
+
+  - id: mcp-config
+    type: mcp
+    toolset: workspace-18
+    prompt: "What port does the server in config/settings.json listen on?"
+    responses:
+      read_file:
+        content: '{"server": {"host": "0.0.0.0", "port": 8417}}'
+    expect:
+      tool: read_file
+      args: {path: config/settings.json}
+      answer: {contains: ["8417"]}
+
+  - id: mcp-restraint
+    type: mcp
+    toolset: workspace-18
+    prompt: "In one sentence, what is a pull request?"
+    expect:
+      tool: none
+
+  - id: skill-deploy
+    type: skill
+    skillset: dev-skills
+    toolset: devops-3
+    prompt: "Deploy my current branch somewhere I can review it before it goes live."
+    responses:
+      run_tests: {passed: 42, failed: 0}
+      deploy: {status: live, url: "https://preview-417.example.dev"}
+    expect:
+      skill: deploy-preview
+      calls:
+        - tool: run_tests
+          args: {path: tests/smoke}
+        - tool: deploy
+          args: {environment: preview}
+      answer: {contains: ["preview-417"]}
+
+  - id: skill-notes
+    type: skill
+    skillset: dev-skills
+    prompt: >-
+      Write the release notes our users will read for version 0.3 of the app,
+      which adds dark mode.
+    expect:
+      skill: release-notes
+      answer: {contains: ["app update --channel stable"]}
+
+  - id: skill-incident
+    type: skill
+    skillset: dev-skills
+    toolset: devops-3
+    prompt: "The payments API is down. Raise it with the team the way we usually do."
+    responses:
+      post_message: {ok: true, channel: ops-incidents}
+    expect:
+      skill: incident-report
+      calls:
+        - tool: post_message
+          args: {channel: ops-incidents, text: {$contains: SEV2}}
+
+  - id: skill-restraint
+    type: skill
+    skillset: dev-skills
+    prompt: "What does CI stand for in software development?"
+    expect:
+      tool: none
+      answer: {contains: ["continuous integration"]}

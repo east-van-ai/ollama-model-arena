@@ -1,0 +1,77 @@
+"""Each model's own report: the cut at 100 lines, the header from code, the file."""
+
+from ollama_model_arena import client, model_report, suite
+
+ENTRY = {
+    "model": "hf.co/x/y:Q4",
+    "status": "ok",
+    "score": 61.5,
+    "criteria": {"selection": 0.5, "args": None},
+    "capabilities": ["tools", "completion"],
+    "family": "llama",
+    "parameter_size": "3B",
+    "quantization": "Q4_K_M",
+    "thinking_probe": {
+        "outcome": "ignored",
+        "flag": "claims thinking, ignored the request",
+    },
+    "failures": [
+        {"kind": "silent", "case": "c1", "count": 3, "repeats": 3, "example": "''"}
+    ],
+}
+PROMPTS = suite.load("stage-1")["prompts"]
+
+
+def test_short_text_is_kept_whole():
+    """A reply within 100 lines is untouched."""
+    assert model_report.cut("a\nb") == "a\nb"
+
+
+def test_long_text_is_cut_with_a_note():
+    """A reply past 100 lines keeps 100 and names the real length."""
+    text = "\n".join(f"line {n}" for n in range(1, 241))
+    kept = model_report.cut(text).splitlines()
+    assert kept[99] == "line 100"
+    assert kept[-1] == "> cut here: the model wrote 240 lines"
+
+
+def test_the_prompt_carries_the_results_from_code():
+    """The model is told its score, criteria, and failures, and is asked for Markdown."""
+    seen = []
+
+    def chat(messages, tools):
+        """Record the prompt and reply in words."""
+        seen.append((messages, tools))
+        return {"role": "assistant", "content": "# My run"}, 1.0
+
+    text, note = model_report.ask(chat, PROMPTS, "stage-1", ENTRY)
+    prompt = seen[0][0][0]["content"]
+    assert (text, note) == ("# My run", None)
+    assert seen[0][1] == []
+    assert "Score: 61.5 of 100." in prompt
+    assert "- silent, c1, 3/3: ''" in prompt
+    assert "at most 100 lines" in prompt
+
+
+def test_a_failed_chat_becomes_the_note():
+    """An Ollama failure leaves a note in place of the prose."""
+
+    def chat(messages, tools):
+        """Fail the way Ollama fails."""
+        raise client.OllamaError("timed out")
+
+    assert model_report.ask(chat, PROMPTS, "stage-1", ENTRY) == (
+        None,
+        "the model wrote no report: timed out",
+    )
+
+
+def test_file_has_the_header_then_the_prose(tmp_path):
+    """The file is named safely, opens with facts from code, and ends with the prose."""
+    path = model_report.write(tmp_path, ENTRY, "# My run", None)
+    text = path.read_text()
+    assert path.name == "hf.co-x-y-Q4.md"
+    assert text.startswith("# hf.co/x/y:Q4\n")
+    assert "Thinking probe: ignored (claims thinking, ignored the request)" in text
+    assert "silent" in text
+    assert text.endswith("---\n\n# My run\n")

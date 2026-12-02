@@ -1,0 +1,79 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "tools": [
+      {
+        "name": "list_issues",
+        "description": "List issues in a GitHub repository.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "repo": {
+              "type": "string",
+              "description": "Repository as owner/name."
+            },
+            "state": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed",
+                "all"
+              ],
+              "description": "Issue state filter."
+            }
+          },
+          "required": [
+            "repo"
+          ]
+        }
+      },
+      {
+        "name": "create_issue",
+        "description": "Open a new issue in a GitHub repository.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "repo": {
+              "type": "string",
+              "description": "Repository as owner/name."
+            },
+            "title": {
+              "type": "string",
+              "description": "Issue title."
+            },
+            "body": {
+              "type": "string",
+              "description": "Issue body in Markdown."
+            }
+          },
+          "required": [
+            "repo",
+            "title"
+          ]
+        }
+      },
+      {
+        "name": "get_pull_request",
+        "description": "Get a pull request's details.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "repo": {
+              "type": "string",
+              "description": "Repository as owner/name."
+            },
+            "number": {
+              "type": "integer",
+              "description": "Pull request number."
+            }
+          },
+          "required": [
+            "repo",
+            "number"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+[project]
+name = "ollama-model-arena"
+version = "0.1.0"
+description = "Rank local Ollama models on tool calling with deterministic scoring"
+readme = "README.md"
+authors = [
+    { name = "Go Nakamaru" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "hello-127>=0.2.2",
+    "jsonschema>=4.26.0",
+    "pyyaml>=6.0.3",
+]
+
+[project.scripts]
+ollama-model-arena = "ollama_model_arena.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.17.5",
+]
