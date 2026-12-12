@@ -3,14 +3,14 @@
 
 https://github.com/east-van-ai/ollama-model-arena
 
-Makes a project folder, ollama-model-arena/, inside PATH, with a copy of the
-latest built-in suite to read: its cases, toolsets, skillsets, and the
-PROMPTS.md that explains every prompt. run then writes one folder per run
-beside the copy, and show lists them.
-
-The copy is for reading. run always uses the built-in suite unless --suite
-names a folder, such as ollama-model-arena/stage-1/. init refuses a folder
+Makes ollama-model-arena/ inside PATH: the project folder where 'run'
+writes one folder per run, and where 'show' finds them. It refuses a folder
 that already exists, so an edited copy is never overwritten.
+
+the copy:
+    The latest built-in suite, to read: its cases, toolsets, skillsets, and
+    PROMPTS.md, which explains every prompt. 'run' uses the built-in suite
+    unless --suite names the copy, such as ollama-model-arena/stage-1/.
 """
 
 from . import project

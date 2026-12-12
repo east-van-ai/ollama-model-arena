@@ -52,14 +52,21 @@ def installed_models(host):
 
 
 def model_info(host, model):
-    """Return a model's capabilities and its family, size, and quantization."""
+    """Return a model's capabilities, family, size, quantization, and context length.
+
+    Ollama keys the context length by architecture, as `llama.context_length`;
+    it is None when the model reports none.
+    """
     body = request(host, "/api/show", {"model": model})
     details = body.get("details", {})
+    facts = body.get("model_info", {})
+    architecture = facts.get("general.architecture")
     return {
         "capabilities": body.get("capabilities", []),
         "family": details.get("family"),
         "parameter_size": details.get("parameter_size"),
         "quantization": details.get("quantization_level"),
+        "context_length": facts.get(f"{architecture}.context_length"),
     }
 
 

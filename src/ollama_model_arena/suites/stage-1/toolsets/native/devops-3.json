@@ -1,4 +1,5 @@
 {
+  "description": "Tests, deploy, and a team message, for the dev-skills steps to call.",
   "tools": [
     {
       "type": "function",

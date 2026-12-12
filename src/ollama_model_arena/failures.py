@@ -8,19 +8,20 @@ import re
 
 from . import scoring
 
-KINDS = (
-    "extra-call",
-    "skipped-step",
-    "wrong-tool",
-    "skipped-skill",
-    "decoy-skill",
-    "schema-fail",
-    "call-as-text",
-    "hallucinated-tool",
-    "silent",
-    "turn-limit",
-    "error",
-)
+MEANINGS = {
+    "extra-call": "called a tool nobody needed",
+    "skipped-step": "left out a step, then made a later one",
+    "wrong-tool": "called another tool where the expected one was due",
+    "skipped-skill": "acted without reading the skill first",
+    "decoy-skill": "read a look-alike skill instead of the right one",
+    "schema-fail": "sent arguments the tool's schema refuses",
+    "call-as-text": "wrote the call out as text instead of making it",
+    "hallucinated-tool": "called a tool that was never offered",
+    "silent": "made no call and gave an empty answer",
+    "turn-limit": "kept calling tools until the turn limit stopped it",
+    "error": "the request to Ollama failed",
+}
+KINDS = tuple(MEANINGS)
 EXAMPLE_WIDTH = 90
 CALL_TEXT = re.compile(r'^\s*(```(json)?\s*)?\{\s*"name"\s*:')
 
@@ -118,10 +119,10 @@ def example(record):
 
 
 def summary(per_case):
-    """Return one entry per kind and case: how many repeats showed it, of how many.
+    """Return one entry per case and kind: how many repeats showed it, of how many.
 
-    Each carries the first matching repeat as its example. Habits (every
-    repeat) come before slips, then by kind and case.
+    Each carries the first matching repeat as its example. Entries follow
+    the suite's case order, then KINDS order within a case.
     """
     rows = []
     for case in per_case:
@@ -138,35 +139,72 @@ def summary(per_case):
                         "example": example(hits[0]),
                     }
                 )
-    return sorted(
-        rows,
-        key=lambda row: (
-            row["count"] < row["repeats"],
-            KINDS.index(row["kind"]),
-            row["case"],
-        ),
-    )
+    return rows
 
 
 def lines(entries):
-    """Return the failures view: per scored model, one line per kind and case."""
+    """Return the failures view: per scored model, one line per case and kind.
+
+    Each model's block opens with a header row. Lines follow the case grid's
+    order, then KINDS order, whatever order an older report stored them in.
+    """
     scored = [entry for entry in entries if entry["status"] == "ok"]
     if not scored:
         return "no scored models"
     out = []
     for number, entry in enumerate(scored, start=1):
         out.append(f"{number}  {entry['model']}")
-        rows = entry.get("failures", [])
+        position = {
+            case["id"]: index for index, case in enumerate(entry.get("cases", []))
+        }
+        rows = sorted(
+            entry.get("failures", []),
+            key=lambda row: (
+                position.get(row["case"], len(position)),
+                KINDS.index(row["kind"]),
+            ),
+        )
         if not rows:
             out.append("   no failures")
-        width = max((len(row["case"]) for row in rows), default=0)
-        for row in rows:
+            out.append("")
+            continue
+        cells = [("Case", "Kind", "Repeats", "Example")]
+        cells += [
+            (
+                row["case"],
+                row["kind"],
+                f"{row['count']}/{row['repeats']}",
+                row["example"],
+            )
+            for row in rows
+        ]
+        widths = [max(len(cell[column]) for cell in cells) for column in range(3)]
+        for case, kind, count, example in cells:
             out.append(
-                f"   {row['kind']:<17} {row['case']:<{width}}  "
-                f"{row['count']}/{row['repeats']}  {row['example']}"
+                f"   {case:<{widths[0]}}  {kind:<{widths[1]}}  "
+                f"{count:<{widths[2]}}  {example}".rstrip()
             )
         out.append("")
     return "\n".join(out).rstrip()
+
+
+def legend(entries):
+    """Return what each failure kind the scored models hit means, in KINDS order.
+
+    "" when no model failed anything.
+    """
+    hit = {
+        row["kind"]
+        for entry in entries
+        if entry["status"] == "ok"
+        for row in entry.get("failures", [])
+    }
+    kinds = [kind for kind in KINDS if kind in hit]
+    if not kinds:
+        return ""
+    width = max(len(kind) for kind in ["Kind", *kinds])
+    rows = [("Kind", "What it means"), *((kind, MEANINGS[kind]) for kind in kinds)]
+    return "\n".join(f"  {kind:<{width}}  {text}" for kind, text in rows)
 
 
 def attach(cases, entry):

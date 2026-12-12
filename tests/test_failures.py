@@ -94,8 +94,8 @@ def test_clean_repeat_has_no_tags():
     assert failures.tags(CASES["native-weather"], rec) == []
 
 
-def test_summary_counts_and_orders_habits_first():
-    """Counts are over the repeats, and a habit (every repeat) comes before a slip."""
+def test_summary_counts_in_case_order():
+    """Counts are over the repeats, and entries follow the suite's case order."""
     per_case = [
         {
             "id": "a",
@@ -116,7 +116,70 @@ def test_summary_counts_and_orders_habits_first():
     assert [
         (row["kind"], row["case"], row["count"], row["repeats"]) for row in rows
     ] == [
-        ("wrong-tool", "b", 2, 2),
         ("silent", "a", 1, 2),
+        ("wrong-tool", "b", 2, 2),
     ]
-    assert rows[0]["example"] == "x({})"
+    assert rows[1]["example"] == "x({})"
+
+
+def test_lines_lead_with_the_case_in_case_order():
+    """Each line starts with its case, in the grid's case order, whatever was stored."""
+    entry = {
+        "model": "m",
+        "status": "ok",
+        "cases": [{"id": "first"}, {"id": "second-case"}],
+        "failures": [
+            {
+                "kind": "silent",
+                "case": "second-case",
+                "count": 3,
+                "repeats": 3,
+                "example": "''",
+            },
+            {
+                "kind": "schema-fail",
+                "case": "first",
+                "count": 1,
+                "repeats": 3,
+                "example": "f({})",
+            },
+            {
+                "kind": "extra-call",
+                "case": "first",
+                "count": 2,
+                "repeats": 3,
+                "example": "g({})",
+            },
+        ],
+    }
+    assert failures.lines([entry]).splitlines() == [
+        "1  m",
+        "   Case         Kind         Repeats  Example",
+        "   first        extra-call   2/3      g({})",
+        "   first        schema-fail  1/3      f({})",
+        "   second-case  silent       3/3      ''",
+    ]
+
+
+def test_every_kind_has_a_meaning():
+    """Each failure kind carries a one-line meaning for the legend."""
+    assert all(failures.MEANINGS[kind] for kind in failures.KINDS)
+
+
+def test_legend_lists_the_kinds_hit_once_in_kind_order():
+    """The legend names each kind any scored model hit, once, in KINDS order."""
+    entries = [
+        {"status": "ok", "failures": [{"kind": "silent"}, {"kind": "extra-call"}]},
+        {"status": "ok", "failures": [{"kind": "extra-call"}]},
+        {"status": "unsupported", "failures": [{"kind": "error"}]},
+    ]
+    assert failures.legend(entries).splitlines() == [
+        "  Kind        What it means",
+        "  extra-call  called a tool nobody needed",
+        "  silent      made no call and gave an empty answer",
+    ]
+
+
+def test_legend_is_empty_when_nothing_failed():
+    """No failures, no legend."""
+    assert failures.legend([{"status": "ok", "failures": []}]) == ""

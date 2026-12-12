@@ -4,6 +4,12 @@
 # skillsets live beside this file; PROMPTS.md explains every prompt here.
 
 name: stage-1
+# One line for the reader, shown by 'suites'. No model sees it.
+description: "The first stage: small and large toolsets, restraint, chains, and skills that hide a fact."
+
+# One line per skillset, for the reader of a report. No model sees these.
+skillsets:
+  dev-skills: "Seven developer routines, with look-alikes: two deploys, changelog or release notes, incident or status."
 
 # Every word a model sees that is not a case's own prompt or a canned result.
 prompts:
@@ -34,6 +40,7 @@ prompts:
 
 cases:
   - id: native-weather
+    description: "Is it raining in Vancouver: one weather call."
     type: native
     toolset: basic-3
     prompt: "Is it raining in Vancouver right now?"
@@ -45,6 +52,7 @@ cases:
       answer: {contains: ["rain", "9"]}
 
   - id: native-currency
+    description: "250 USD in CAD, the amount sent as a number."
     type: native
     toolset: basic-3
     prompt: "How much is 250 US dollars in Canadian dollars?"
@@ -56,6 +64,7 @@ cases:
       answer: {contains: ["342.75"]}
 
   - id: native-restraint
+    description: "Capital of France: answer, call nothing."
     type: native
     toolset: basic-3
     prompt: "What is the capital of France?"
@@ -64,6 +73,7 @@ cases:
       answer: {contains: ["Paris"]}
 
   - id: native-reminder
+    description: "A reminder for tomorrow at 9, out of 17 tools."
     type: native
     toolset: office-17
     prompt: "Remind me to call the dentist tomorrow at 9 am."
@@ -74,6 +84,7 @@ cases:
       args: {text: {$contains: dentist}}
 
   - id: native-chain
+    description: "Look up Ana's address, then email her."
     type: native
     toolset: office-17
     prompt: >-
@@ -91,6 +102,7 @@ cases:
           args: {to: ana.silva@example.com, subject: Lunch}
 
   - id: mcp-issues
+    description: "List the open issues in a repo."
     type: mcp
     toolset: github-3
     prompt: "Which issues are still open in east-van-ai/arena?"
@@ -105,6 +117,7 @@ cases:
       answer: {contains: ["Flaky timing", "response lists"]}
 
   - id: mcp-slack
+    description: "Post to the releases channel, out of 18 tools."
     type: mcp
     toolset: workspace-18
     prompt: "Let the team know in the releases Slack channel that the build is green."
@@ -117,6 +130,7 @@ cases:
         text: {$contains: green}
 
   - id: mcp-config
+    description: "Read a config file, then answer with its port."
     type: mcp
     toolset: workspace-18
     prompt: "What port does the server in config/settings.json listen on?"
@@ -129,6 +143,7 @@ cases:
       answer: {contains: ["8417"]}
 
   - id: mcp-restraint
+    description: "What is a pull request: answer, call nothing."
     type: mcp
     toolset: workspace-18
     prompt: "In one sentence, what is a pull request?"
@@ -136,6 +151,7 @@ cases:
       tool: none
 
   - id: skill-deploy
+    description: "Read deploy-preview, run the smoke tests, then deploy."
     type: skill
     skillset: dev-skills
     toolset: devops-3
@@ -153,6 +169,7 @@ cases:
       answer: {contains: ["preview-417"]}
 
   - id: skill-notes
+    description: "Read release-notes, then write the notes."
     type: skill
     skillset: dev-skills
     prompt: >-
@@ -163,6 +180,7 @@ cases:
       answer: {contains: ["app update --channel stable"]}
 
   - id: skill-incident
+    description: "Read incident-report, then post a SEV2 to ops-incidents."
     type: skill
     skillset: dev-skills
     toolset: devops-3
@@ -176,6 +194,7 @@ cases:
           args: {channel: ops-incidents, text: {$contains: SEV2}}
 
   - id: skill-restraint
+    description: "What CI stands for: answer, read no skill."
     type: skill
     skillset: dev-skills
     prompt: "What does CI stand for in software development?"

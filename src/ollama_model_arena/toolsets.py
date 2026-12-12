@@ -47,15 +47,19 @@ def read_json(path):
 
 
 def load_toolset(root, kind, name):
-    """Return the Ollama tool list for a native or MCP toolset in a suite folder.
+    """Return a native or MCP toolset's Ollama tool list and its description.
 
     A native file holds `{"tools": [...]}` in Ollama's format. An MCP file
     holds a frozen `tools/list` result, bare or inside its JSON-RPC envelope.
+    A top-level `description` is for the reader, never the model; "" when
+    absent.
     """
     data = read_json(root / "toolsets" / kind / f"{name}.json")
+    description = data.get("description", "")
     if kind == "native":
-        return data["tools"]
-    return [mcp_to_ollama(tool) for tool in data.get("result", data)["tools"]]
+        return data["tools"], description
+    tools = [mcp_to_ollama(tool) for tool in data.get("result", data)["tools"]]
+    return tools, description
 
 
 def split_frontmatter(text):

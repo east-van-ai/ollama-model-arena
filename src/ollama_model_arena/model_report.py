@@ -53,8 +53,12 @@ def cut(text):
 
 
 def header(entry):
-    """Return the code-written top of the file: who wrote it and the facts."""
+    """Return the code-written top of the file: who wrote it and the facts.
+
+    The failures block ends with what each kind this model hit means.
+    """
     probe = entry.get("thinking_probe", {})
+    meanings = failures.legend([entry])
     lines = [
         f"# {entry['model']}",
         "",
@@ -76,6 +80,7 @@ def header(entry):
         "",
         "```text",
         failures.lines([entry]).split("\n", 1)[-1],
+        *(["", meanings] if meanings else []),
         "```",
         "",
         "---",

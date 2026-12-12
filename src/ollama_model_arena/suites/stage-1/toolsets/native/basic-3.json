@@ -1,4 +1,5 @@
 {
+  "description": "Three everyday lookups: weather, time, and currency.",
   "tools": [
     {
       "type": "function",

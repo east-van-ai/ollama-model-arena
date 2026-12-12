@@ -53,7 +53,7 @@ in the wheel and a name such as `stage-1` works from any directory.
 
 ```text
 stage-1/
-  suite.yaml          name, weights, prompts, cases
+  suite.yaml          name, descriptions, weights, prompts, cases
   PROMPTS.md          every prompt, and why it reads that way
   toolsets/native/    {"tools": [...]} in Ollama's format
   toolsets/mcp/       a tools/list result, bare or in its JSON-RPC envelope
@@ -62,6 +62,11 @@ stage-1/
 
 A suite never borrows another suite's files. A later stage gets its own
 copies, so a stage's tools can never change under its old reports.
+
+A suite, a toolset, a skillset, or a case may carry a `description`: one
+line for the reader, which no model sees. A skillset's lives in `suite.yaml`,
+so its folder keeps the plain shape agent tools read. The report records
+them, so `show` describes what a run used, not what the suite says today.
 
 Every word a model sees in a case lives in `suite.yaml`: the system prompt,
 the skill menu, `read_skill`'s description, the unknown-tool reply, and the
@@ -73,7 +78,7 @@ the quotes in step.
 `--suite` takes a built-in name, or a folder when the value holds a slash. A
 local folder named `stage-1/` can never stand in for the built-in `stage-1`.
 A folder suite is recorded by its path, so an edited copy never reads as the
-built-in one. The default is the latest stage, set by hand in code.
+built-in one.
 
 ## Cases
 
@@ -94,26 +99,20 @@ expect:
 
 `tool: none` expects zero calls, and `skill: X` puts `read_skill{name: X}`
 first. Arguments compare loosely, since models phrase things differently:
-`{$contains: text}` and `{$in: [a, b]}` widen a value. A suite is checked
-whole before any model runs.
+`{$contains: text}` and `{$in: [a, b]}` widen a value.
 
 ## Commands
-
-`init PATH`, `run PATH`, and `show PATH` all take the folder to work in.
 
 - **init** makes the project folder with a copy of the latest suite, to
   read. It refuses an existing folder, so an edited copy is never
   overwritten. run uses the built-in suite unless `--suite` names the copy.
-- **run** inside a project folder writes `report-SUITE-TIME/` there. Outside
-  one, it prints the table and writes nothing, and asks no model for a
-  report. A quick look leaves no files behind.
-- **show PATH** lists the runs newest first, numbered from 1. `show PATH 1`
-  is always the newest. Numbers shift as runs land, a name never does, so a
-  document cites a run by name.
-- **list** prints the installed models with their capabilities, then the
-  built-in suites. It takes no path, so typed alone it runs, the way
-  `version` does, rather than printing its page. This extends the house CLI
-  style, where a bare command word prints its page.
+- **run** writes `report-SUITE-TIME/` into the project folder, and refuses
+  a PATH without one before anything starts. A forgotten `init` costs a
+  second, never a long run with nothing saved. Ctrl-C keeps the run as well:
+  finished models stay ranked, the one cut off reads `interrupted`, and `show`
+  marks it. Nothing resumes it.
+- **show** numbers runs from 1, newest first. Numbers shift as runs land, a
+  name never does, so a document cites a run by name.
 
 ## The arena
 
@@ -126,23 +125,24 @@ small host side in `crib.py`, short enough to read in one sitting.
 - **What the box sees.** The installed package, read-only, so it runs exactly
   the host's code. The project folder, read-write, at its own path. A folder
   suite, read-only. The host's local time, read-only. Nothing else.
-- **How it reaches Ollama.** hello-127 carries one port, 11434, over the
-  runtime's exec pipe. The box keeps no network, and both ends stay on
-  loopback. A non-loopback `--host` is refused.
-- **What it says.** Every boxed run prints its boundary first: the runtime,
-  no network, what it writes, and that it reaches only Ollama.
-- **The image.** `python:3.14-slim` with PyYAML and jsonschema, built once
-  per version. Docker by default, Apple Container with `--runtime container`.
-- **Inside.** The box runs `python -m ollama_model_arena.inside`, the same CLI
-  marked as already boxed. Running that module by hand skips the box too.
-  The honest claim is a smaller trusted part, not none: the Kiosk and
-  hello-127 still run on the host.
+- **How it reaches Ollama.** hello-127 carries port 11434 over the runtime's
+  exec pipe, loopback at both ends. A non-loopback `--host` is refused.
+- **Which runtime.** Apple Container when it is running, since running it on
+  a Mac is deliberate, and Docker otherwise. With neither, the run refuses.
+  Every boxed run first proves the box reaches no outside address, or
+  refuses, then names its runtime and its limits in its first line.
+- **Inside.** The box runs the same CLI, marked as already boxed, so running
+  its `inside` module by hand skips the box too. The honest claim is a smaller
+  trusted part, not none: the Kiosk and hello-127 still run on the host.
+- **Ctrl-C reaches the Kiosk alone.** A tunnel killed first reads as Ollama
+  failing, so hello-127 and the exec client get their own process group. The
+  Kiosk passes the signal in and waits for the run to be kept.
 
 `--street-fighter` is the only way out of the arena: full network, full disk,
 on the host. It always prints a warning and counts down three seconds, so
 Ctrl-C can stop it. The report records `boxed` and the runtime, so a boxed
-run and a street fight are always told apart. There is no `--arena` flag: a
-flag for the default does nothing when typed.
+run and a street fight are always told apart. No flag names the arena or its
+runtime: a flag for the default does nothing when typed.
 
 ## Models
 
@@ -190,10 +190,10 @@ Latency and the warm-up chat, which loads each model, never enter the score.
 ## Failure tags
 
 A score says who won. The tags say how each model lost, and that is often
-the more useful lesson. Each repeat gets zero or more kinds, each from a
-plain rule over its calls and answer: `extra-call`, `skipped-step`,
-`wrong-tool`, `skipped-skill`, `decoy-skill`, `schema-fail`, `call-as-text`,
-`hallucinated-tool`, `silent`, `turn-limit`, and `error`.
+the more useful lesson. Each repeat gets zero or more of eleven kinds, such
+as `skipped-skill` or `call-as-text`, each from a plain rule over its calls
+and answer. Their meanings live in code beside the rules, since every suite
+shares them.
 
 Each tag carries its count over the repeats: three of three is a habit, one
 a slip. One tag may explain another. A model that skips a skill also skips
@@ -201,10 +201,9 @@ the step the skill named, and both tags show. Tags never feed the score.
 
 ## Model reports
 
-Each scored model writes its own Markdown report, as the last chat of a run
-inside a project folder. Code writes the top: the model's name, "written
-by", its facts from Ollama, the probe, and its failure tags. Below the line
-is the model's prose, asked for in at most 100 lines.
+Each scored model writes its own Markdown report, as the last chat of its run.
+Code writes the top: the model's facts from Ollama, the probe, and its failure
+tags. Below the line is the model's prose, asked for in at most 100 lines.
 
 Every number in a report comes from code. Nothing is read back from the
 prose, which is never scored, since a model often misstates its own figures.
@@ -226,7 +225,8 @@ caps the reply well above that, so the overrun stays measurable.
 - **PyYAML** reads suites and SKILL.md frontmatter.
 - **jsonschema** decides Schema. A hand-rolled subset would disagree with
   real MCP schemas on whatever keywords it skips.
-- **hello-127** carries Ollama into the arena.
+- **hello-127** carries Ollama into the arena: a command on PATH with a
+  version floor, never imported, so never a Python dependency.
 
 The HTTP client is the standard library. The `ollama` package would pull
 httpx and pydantic for three endpoints. The tests drive the runner with

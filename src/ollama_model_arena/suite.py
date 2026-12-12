@@ -97,10 +97,10 @@ def resolve(case, root, prompts):
 
     try:
         kind = "mcp" if case["type"] == "mcp" else "native"
-        tools = (
+        tools, description = (
             toolsets.load_toolset(root, kind, case["toolset"])
             if "toolset" in case
-            else []
+            else ([], "")
         )
         skills = (
             toolsets.load_skillset(root, case["skillset"]) if "skillset" in case else {}
@@ -132,6 +132,10 @@ def resolve(case, root, prompts):
     return {
         "id": case["id"],
         "type": case["type"],
+        "description": case.get("description", ""),
+        "skillset": case.get("skillset"),
+        "toolset": f"{kind}/{case['toolset']}" if "toolset" in case else None,
+        "toolset_description": description,
         "prompt": case["prompt"],
         "system": system,
         "tools": tools,
@@ -147,7 +151,13 @@ def resolve(case, root, prompts):
 
 
 def load(name_or_path):
-    """Return a suite as a dict: name, weights, prompts, resolved cases, and root.
+    """Return a suite as a dict: name, description, weights, prompts, cases, sets, root.
+
+    `toolsets` maps each toolset the cases use, as kind/name, to its
+    description, in order of first use. `skillsets` does the same for each
+    skillset, its description taken from the suite's `skillsets:` map. No
+    model sees either. `case_descriptions` maps each case id to its toolset,
+    skillset, and description, for the reader of a report.
 
     A built-in suite is named by its `name:`. A folder suite is named by the
     path it was given, so an edited copy never reads as the built-in one.
@@ -165,8 +175,27 @@ def load(name_or_path):
     name = name_or_path if is_folder(name_or_path) else data.get("name", root.name)
     return {
         "name": name,
+        "description": data.get("description", ""),
         "weights": data.get("weights", {}),
         "prompts": prompts,
         "cases": cases,
+        "toolsets": {
+            case["toolset"]: case["toolset_description"]
+            for case in cases
+            if case["toolset"]
+        },
+        "skillsets": {
+            case["skillset"]: (data.get("skillsets") or {}).get(case["skillset"], "")
+            for case in cases
+            if case["skillset"]
+        },
+        "case_descriptions": {
+            case["id"]: {
+                "toolset": case["toolset"],
+                "skillset": case["skillset"],
+                "description": case["description"],
+            }
+            for case in cases
+        },
         "root": root,
     }

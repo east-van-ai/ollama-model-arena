@@ -4,7 +4,7 @@ import argparse
 import sys
 from importlib import metadata
 
-from . import cli_init, cli_list, cli_run, cli_show, crib, suite
+from . import cli_init, cli_models, cli_run, cli_show, cli_suites, suite
 from .scoring import CRITERIA
 
 PROG = "ollama-model-arena"
@@ -13,8 +13,8 @@ MONOCHROME = {"color": False} if sys.version_info >= (3, 14) else {}
 
 PATHS = """\
 paths:
-  PATH      the directory to work in. Use `.` for the current directory.
-  RUN       a run's number from `show PATH` (1 is newest), or its name.
+  PATH      the directory to work in. Use '.' for the current directory.
+  RUN       a run's number from 'show PATH' (1 is newest), or its name.
   They come right after COMMAND, then options in any order."""
 
 
@@ -119,7 +119,7 @@ def add_run(subparsers):
         default=suite.LATEST_SUITE,
         metavar="NAME",
         help="a built-in suite, or a suite folder when it holds a slash "
-        f"(default: {suite.LATEST_SUITE})",
+        f"(default: {suite.LATEST_SUITE}; see 'suites')",
     )
     run.add_argument(
         "--repeats",
@@ -173,12 +173,6 @@ def add_run(subparsers):
         "(default: inside the arena)",
     )
     run.add_argument(
-        "--runtime",
-        choices=crib.RUNTIMES,
-        default="docker",
-        help="the container runtime the arena runs in (default: docker)",
-    )
-    run.add_argument(
         "--host",
         default=cli_run.DEFAULT_HOST,
         metavar="URL",
@@ -209,18 +203,25 @@ def add_show(subparsers):
     return show
 
 
-def add_list(subparsers):
-    """Add the `list` subparser and return it."""
-    listing = subparsers.add_parser(
-        "list", help=cli_list.HELP, usage=cli_list.USAGE, allow_abbrev=False
+def add_models(subparsers):
+    """Add the `models` subparser and return it."""
+    models = subparsers.add_parser(
+        "models", help=cli_models.HELP, usage=cli_models.USAGE, allow_abbrev=False
     )
-    listing.add_argument(
+    models.add_argument(
         "--host",
         default=cli_run.DEFAULT_HOST,
         metavar="URL",
         help=f"the Ollama server (default: {cli_run.DEFAULT_HOST})",
     )
-    return listing
+    return models
+
+
+def add_suites(subparsers):
+    """Add the `suites` subparser and return it."""
+    return subparsers.add_parser(
+        "suites", help=cli_suites.HELP, usage=cli_suites.USAGE, allow_abbrev=False
+    )
 
 
 def build_parser():
@@ -229,7 +230,7 @@ def build_parser():
         prog=PROG,
         usage=(
             f"{cli_init.USAGE}\n       {cli_run.USAGE}\n"
-            f"       {cli_show.USAGE}\n       {cli_list.USAGE}\n"
+            f"       {cli_show.USAGE}\n       {cli_models.USAGE}\n       {cli_suites.USAGE}\n"
             f"       {PROG} version"
         ),
         epilog=PATHS,
@@ -247,7 +248,8 @@ def build_parser():
     add_init(subparsers)
     add_run(subparsers)
     add_show(subparsers)
-    add_list(subparsers)
+    add_models(subparsers)
+    add_suites(subparsers)
     subparsers.add_parser(
         "version", help="print the installed version and exit", allow_abbrev=False
     )

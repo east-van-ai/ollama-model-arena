@@ -11,9 +11,9 @@
 Ranks local Ollama models on agentic use: calling tools, driving MCP tools,
 and picking and following skills. Not chat. It runs one suite against each
 model, scores what each did with fixed rules, and prints a ranked table with
-a JSON report beside it. Start with `ollama-model-arena init .`, then
-`ollama-model-arena run . --models MODEL ...`, and read a saved report
-again with `ollama-model-arena show . 1`.
+a JSON report beside it. Start with 'ollama-model-arena init .', then
+'ollama-model-arena run . --models MODEL ...', and read a saved report
+again with 'ollama-model-arena show . 1'.
 
 Run a command with nothing after it for its own page.
 
@@ -25,24 +25,27 @@ exit codes:
     1:     its own error: a missing suite, model, run, or project folder,
            Ollama unreachable
     2:     an unknown command, an unknown option, or a bad value
+    130:   stopped by Ctrl-C
 """
 
 import sys
 from collections import namedtuple
 
-from . import args, cli_init, cli_list, cli_run, cli_show, errors
+from . import args, cli_init, cli_models, cli_run, cli_show, cli_suites, crib, errors
 
 # 2 is argparse's: it exits on its own and never returns through main.
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_ARGPARSE = 2
+EXIT_INTERRUPTED = 130
 
 Command = namedtuple("Command", "bare usage slots optional action")
 """A command word's answer to being typed alone, its usage line, the path slots it
 needs, the ones it may take after them, and the action a full invocation runs.
 
-`bare` returns the text for the bare word; `action` runs the command. For `version`
-and `list`, which take nothing, running the command answers the bare word.
+`bare` returns the text for the bare word; `action` runs the command. For `version`,
+running the command answers the bare word; `models` and `suites` print their
+page, then run.
 """
 
 
@@ -61,7 +64,7 @@ COMMANDS = {
         lambda paths, parsed: cli_init.run(*paths, parsed),
     ),
     "run": Command(
-        lambda: command_page(cli_run, args.add_run),
+        lambda: f"{command_page(cli_run, args.add_run)}\n\n{crib.needs_on_path()}",
         cli_run.USAGE,
         cli_run.SLOTS,
         (),
@@ -74,12 +77,24 @@ COMMANDS = {
         cli_show.OPTIONAL,
         lambda paths, parsed: cli_show.run(*paths, *[None] * (2 - len(paths)), parsed),
     ),
-    "list": Command(
-        lambda: cli_list.listing(cli_run.DEFAULT_HOST),
-        cli_list.USAGE,
-        cli_list.SLOTS,
+    "models": Command(
+        lambda: (
+            f"{command_page(cli_models, args.add_models)}\n\n"
+            f"{cli_models.listing(cli_run.DEFAULT_HOST)}"
+        ),
+        cli_models.USAGE,
+        cli_models.SLOTS,
         (),
-        lambda paths, parsed: cli_list.run(parsed),
+        lambda paths, parsed: cli_models.run(parsed),
+    ),
+    "suites": Command(
+        lambda: (
+            f"{command_page(cli_suites, args.add_suites)}\n\n{cli_suites.listing()}"
+        ),
+        cli_suites.USAGE,
+        cli_suites.SLOTS,
+        (),
+        lambda paths, parsed: cli_suites.run(parsed),
     ),
     "version": Command(
         args.version_line,
@@ -111,6 +126,15 @@ def runtime_error(message):
     sys.stdout.flush()
     print(f"{args.PROG}: {message}", file=sys.stderr)
     return EXIT_ERROR
+
+
+def interrupted(failure):
+    """Report a run stopped by Ctrl-C, naming the run folder it kept, if any."""
+    sys.stdout.flush()
+    if not failure.reported:
+        kept = f", kept {failure.kept}" if failure.kept else ""
+        print(f"{args.PROG}: interrupted{kept}", file=sys.stderr)
+    return EXIT_INTERRUPTED
 
 
 def main(argv=None):
@@ -161,6 +185,11 @@ def main(argv=None):
         return readiness_error(str(failure))
     except errors.RuntimeFailure as failure:
         return runtime_error(str(failure))
+    except errors.Interrupted as failure:
+        return interrupted(failure)
+    except KeyboardInterrupt:
+        print(file=sys.stderr)  # Ctrl-C leaves the cursor after ^C
+        return interrupted(errors.Interrupted())
 
     return EXIT_OK
 

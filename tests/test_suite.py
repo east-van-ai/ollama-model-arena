@@ -21,6 +21,63 @@ def test_built_in_suite_resolves_every_case():
     assert any(len(case["tools"]) <= 4 for case in cases)
 
 
+def test_built_in_toolsets_are_described():
+    """Every built-in toolset carries a description, listed kind/name in first-use order."""
+    described = suite.load("stage-1")["toolsets"]
+    on_disk = {
+        f"{path.parent.name}/{path.stem}" for path in STAGE_1.glob("toolsets/*/*.json")
+    }
+    assert set(described) == on_disk
+    assert all(described.values())
+    assert next(iter(described)) == "native/basic-3"
+
+
+def test_built_in_skillsets_are_described():
+    """Every skillset stage-1 uses carries a description from its suite.yaml."""
+    described = suite.load("stage-1")["skillsets"]
+    assert list(described) == ["dev-skills"]
+    assert all(described.values())
+
+
+def test_suite_without_description(tmp_path):
+    """A suite with no description: line still loads, its description ""."""
+    copy = tmp_path / "copy"
+    shutil.copytree(STAGE_1, copy)
+    text = (copy / "suite.yaml").read_text()
+    start = text.index("description:")
+    end = text.index("\n", start)
+    (copy / "suite.yaml").write_text(text[:start] + text[end + 1 :])
+    assert suite.load(str(copy))["description"] == ""
+
+
+def test_skillset_without_description(tmp_path):
+    """A suite with no skillsets map still loads, each skillset described as ""."""
+    copy = tmp_path / "copy"
+    shutil.copytree(STAGE_1, copy)
+    text = (copy / "suite.yaml").read_text()
+    start = text.index("skillsets:")
+    end = text.index("\n\n", start)
+    (copy / "suite.yaml").write_text(text[:start] + text[end + 2 :])
+    assert suite.load(str(copy))["skillsets"] == {"dev-skills": ""}
+
+
+def test_built_in_cases_are_described():
+    """Every built-in case carries a description, with its toolset as kind/name."""
+    described = suite.load("stage-1")["case_descriptions"]
+    assert all(note["description"] for note in described.values())
+    assert described["native-currency"]["toolset"] == "native/basic-3"
+    assert described["skill-notes"]["toolset"] is None
+    assert described["skill-notes"]["skillset"] == "dev-skills"
+    assert described["native-currency"]["skillset"] is None
+
+
+def test_toolset_without_description(tmp_path):
+    """A toolset file with no description still loads, its description empty."""
+    (tmp_path / "toolsets" / "native").mkdir(parents=True)
+    (tmp_path / "toolsets" / "native" / "t.json").write_text('{"tools": []}')
+    assert toolsets.load_toolset(tmp_path, "native", "t") == ([], "")
+
+
 def test_skill_case_prepends_read_skill():
     """A skill expectation becomes a read_skill call ahead of the step calls."""
     calls = suite.expected_calls(

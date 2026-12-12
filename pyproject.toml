@@ -1,6 +1,6 @@
 [project]
 name = "ollama-model-arena"
-version = "0.1.0"
+version = "0.2.0"
 description = "Rank local Ollama models on tool calling with deterministic scoring"
 readme = "README.md"
 authors = [
@@ -8,7 +8,6 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
-    "hello-127>=0.2.2",
     "jsonschema>=4.26.0",
     "pyyaml>=6.0.3",
 ]

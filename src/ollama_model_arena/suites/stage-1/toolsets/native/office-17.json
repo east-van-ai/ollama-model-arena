@@ -1,4 +1,5 @@
 {
+  "description": "Seventeen office tools, from email and calendar to files and stock quotes.",
   "tools": [
     {
       "type": "function",

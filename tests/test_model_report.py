@@ -75,3 +75,20 @@ def test_file_has_the_header_then_the_prose(tmp_path):
     assert "Thinking probe: ignored (claims thinking, ignored the request)" in text
     assert "silent" in text
     assert text.endswith("---\n\n# My run\n")
+
+
+def test_header_ends_its_failures_with_the_legend():
+    """The failures block says what each kind this model hit means."""
+    lines = model_report.header(ENTRY).splitlines()
+    close = lines.index("```", lines.index("```text"))
+    assert lines[close - 3 : close] == [
+        "",
+        "  Kind    What it means",
+        "  silent  made no call and gave an empty answer",
+    ]
+
+
+def test_header_has_no_legend_without_failures():
+    """A model that failed nothing gets no legend."""
+    clean = {**ENTRY, "failures": []}
+    assert "What it means" not in model_report.header(clean)

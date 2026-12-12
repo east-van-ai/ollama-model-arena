@@ -2,6 +2,34 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+### Added
+
+- `suites` lists the built-in suites, their cases by kind, and what each one tests.
+- Suites, toolsets, skillsets, and cases carry a one-line `description`, kept in
+  `report.json`.
+- `show PATH RUN` prints the sets a run used, each model's facts above the case grid,
+  each grid row's sets and prompt, and a legend of the failure kinds the run hit.
+  Each model's Markdown report ends with the same legend.
+- A boxed `run` proves the box reaches no outside address before any model runs.
+- Ctrl-C stops `run` with exit 130. A started run keeps its folder, marked
+  `interrupted` in `show`: finished models ranked, the one cut off unscored.
+
+### Changed
+
+- `list` became `models`: a table of the pulled models, those without tools last.
+- hello-127 is no longer installed with the arena. A boxed `run` needs 0.2.2 or later
+  on PATH, and bare `run` shows what it found.
+- The runtime is Apple Container when running, Docker otherwise. `--runtime` is gone.
+- `run` refuses a PATH with no project folder, rather than print an unsaved table.
+- `show PATH RUN` lists failures case first, in the grid's order.
+- Command pages open with one paragraph, then labelled sections to look up.
+
+### Fixed
+
+- A boxed `run` no longer leaves its container behind when Ctrl-C lands as it starts.
+
 ## [0.1.0] - 2026-12-02
 
 ### Added

@@ -18,6 +18,14 @@ def check_path(path):
         raise ReadinessError(f"not a directory: {path}")
 
 
+def check_project(path):
+    """Refuse a PATH with no project folder, naming the command that makes one."""
+    if not folder(path).is_dir():
+        raise ReadinessError(
+            f"no project folder in {path}: make one with `ollama-model-arena init {path}`"
+        )
+
+
 def folder(path):
     """Return the project folder under PATH, whether or not it exists."""
     return Path(path) / PROJECT_DIR
@@ -56,11 +64,8 @@ def runs(path):
     Refuse a PATH with no project folder. Each name ends in its start time,
     YYYYMMDD-HHMMSS, so sorting on that suffix sorts by time across suites.
     """
+    check_project(path)
     target = folder(path)
-    if not target.is_dir():
-        raise ReadinessError(
-            f"no project folder in {path}: make one with `ollama-model-arena init {path}`"
-        )
     found = [
         entry
         for entry in target.iterdir()

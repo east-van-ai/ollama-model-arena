@@ -6,7 +6,16 @@ import sys
 
 import pytest
 
-from ollama_model_arena import args, cli, cli_run
+from ollama_model_arena import (
+    args,
+    cli,
+    cli_models,
+    cli_run,
+    cli_suites,
+    crib,
+    scoring,
+    suite,
+)
 
 
 def invoke(capsys, *tokens):
@@ -27,11 +36,14 @@ def test_bare_tool_prints_the_banner(capsys):
     assert "usage: ollama-model-arena init PATH" in out
 
 
-def test_bare_run_prints_its_page(capsys):
-    """Bare `ollama-model-arena run` is a question: its docstring, then its own --help."""
+def test_bare_run_prints_its_page(capsys, monkeypatch):
+    """Bare `run` is a question: its docstring, its own --help, then what it needs."""
+    monkeypatch.setattr(crib, "tunnel_standing", lambda: (True, "found 0.2.2"))
     code, out, _ = invoke(capsys, "run")
     assert code == cli.EXIT_OK
-    assert out.rstrip().endswith(args.command_help(args.add_run).rstrip())
+    page, needs = out.rstrip().rsplit("\n\n", 1)
+    assert page.endswith(args.command_help(args.add_run).rstrip())
+    assert needs == "needs on PATH:\n  hello-127 0.2.2 or later  found 0.2.2"
 
 
 def test_run_help_starts_with_usage(capsys):
@@ -118,6 +130,13 @@ def test_no_abbreviation(capsys):
     assert code == cli.EXIT_ARGPARSE
 
 
+def test_runtime_is_no_flag(capsys):
+    """The arena picks its runtime itself; --runtime is unknown."""
+    code, _, err = invoke(capsys, "run", ".", "--models", "m", "--runtime", "docker")
+    assert code == cli.EXIT_ARGPARSE
+    assert "--runtime" in err
+
+
 def test_version_both_spellings(capsys):
     """`ollama-model-arena version` and `ollama-model-arena --version` print the same line."""
     _, word, _ = invoke(capsys, "version")
@@ -133,9 +152,12 @@ def test_version_stray(capsys):
     assert "version takes nothing after it: 'now'" in err
 
 
-def test_unknown_suite_is_readiness(capsys):
+def test_unknown_suite_is_readiness(capsys, tmp_path):
     """An unknown suite is a readiness error with no usage line."""
-    code, _, err = invoke(capsys, "run", ".", "--suite", "stage-9", "--models", "m")
+    (tmp_path / "ollama-model-arena").mkdir()
+    code, _, err = invoke(
+        capsys, "run", str(tmp_path), "--suite", "stage-9", "--models", "m"
+    )
     assert code == cli.EXIT_ERROR
     assert err == "ollama-model-arena: no built-in suite named stage-9\n"
 
@@ -168,11 +190,11 @@ SETTINGS = {
 }
 
 
-def write_run(root, name, models=()):
+def write_run(root, name, models=(), **extra):
     """Write a run folder with a minimal report.json under root's project folder."""
     folder = root / "ollama-model-arena" / name
     folder.mkdir(parents=True)
-    payload = {"settings": SETTINGS, "models": list(models)}
+    payload = {"settings": {**SETTINGS, **extra}, "models": list(models)}
     (folder / "report.json").write_text(json.dumps(payload))
     return folder
 
@@ -205,7 +227,73 @@ def test_show_a_run_by_number_and_by_name(capsys, tmp_path):
         capsys, "show", str(tmp_path), "report-stage-1-20261001-090000"
     )
     assert by_number == by_name
-    assert by_number.startswith("stage-1, 0 cases x 1 repeats")
+    lines = by_number.splitlines()
+    assert lines[0].startswith("stage-1, 0 cases x 1 repeats")
+    assert lines[2].startswith("Rank  Model")
+
+
+def test_show_prints_the_toolsets_under_the_ranked_table(capsys, tmp_path):
+    """A run's toolsets print under the ranked table, as columns under a header row."""
+    described = {"native/basic-3": "Three lookups.", "mcp/workspace-18": "Many."}
+    write_run(tmp_path, "report-stage-1-20261001-090000", toolsets=described)
+    _, out, _ = invoke(capsys, "show", str(tmp_path), "1")
+    lines = out.splitlines()
+    start = lines.index("toolsets:")
+    assert lines[start : start + 5] == [
+        "toolsets:",
+        "  Kind    Set           Description",
+        "  native  basic-3       Three lookups.",
+        "  mcp     workspace-18  Many.",
+        "",
+    ]
+
+
+def test_show_ends_with_the_failure_legend(capsys, tmp_path):
+    """The page ends with what each failure kind the run hit means."""
+    model = {
+        "model": "m",
+        "status": "ok",
+        "rank": 1,
+        "score": 50.0,
+        "criteria": dict.fromkeys(scoring.CRITERIA),
+        "avg_ms": None,
+        "cases": [],
+        "failures": [
+            {"kind": "silent", "case": "c", "count": 1, "repeats": 1, "example": "''"}
+        ],
+    }
+    write_run(tmp_path, "report-stage-1-20261001-090000", [model])
+    _, out, _ = invoke(capsys, "show", str(tmp_path), "1")
+    assert out.splitlines()[-3:] == [
+        "",
+        "  Kind    What it means",
+        "  silent  made no call and gave an empty answer",
+    ]
+
+
+def test_show_lists_skillsets_after_the_toolsets(capsys, tmp_path):
+    """A run's skillsets follow its toolsets in the same table, as kind skill."""
+    write_run(
+        tmp_path,
+        "report-stage-1-20261001-090000",
+        toolsets={"native/devops-3": "Deploy tools."},
+        skillsets={"dev-skills": "Seven routines."},
+    )
+    _, out, _ = invoke(capsys, "show", str(tmp_path), "1")
+    lines = out.splitlines()
+    start = lines.index("toolsets:")
+    assert lines[start + 1 : start + 4] == [
+        "  Kind    Set         Description",
+        "  native  devops-3    Deploy tools.",
+        "  skill   dev-skills  Seven routines.",
+    ]
+
+
+def test_show_an_older_report_without_toolsets(capsys, tmp_path):
+    """A report written before toolsets were recorded prints no toolsets block."""
+    write_run(tmp_path, "report-stage-1-20261001-090000")
+    _, out, _ = invoke(capsys, "show", str(tmp_path), "1")
+    assert "toolsets:" not in out
 
 
 @pytest.mark.parametrize("ref", ["2", "report-nope"])
@@ -247,33 +335,76 @@ def test_piped_input_is_ignored(capsys, monkeypatch, tmp_path):
     assert sys.stdin.read() == "junk\n"
 
 
-def test_list_shows_models_and_suites(capsys, monkeypatch):
-    """list names each model with its capabilities and marks one without tools."""
+def fake_models(monkeypatch, infos):
+    """Stand in for Ollama with the given models and their capabilities."""
     from ollama_model_arena import client
 
-    monkeypatch.setattr(client, "installed_models", lambda host: ["b:1", "a:1"])
-    infos = {
-        "a:1": {"capabilities": ["completion", "tools"], "parameter_size": "3B"},
-        "b:1": {"capabilities": ["embedding"], "parameter_size": "23M"},
-    }
+    monkeypatch.setattr(client, "installed_models", lambda host: list(infos))
     monkeypatch.setattr(
         client,
         "model_info",
-        lambda host, name: {**infos[name], "family": "f", "quantization": "Q4"},
+        lambda host, name: {
+            "capabilities": infos[name][0],
+            "parameter_size": infos[name][1],
+            "family": "f",
+            "quantization": "Q4",
+            "context_length": infos[name][2],
+        },
     )
-    code, out, _ = invoke(capsys, "list")
-    lines = out.splitlines()
+
+
+def test_models_prints_a_table(capsys, monkeypatch):
+    """models groups the models run skips last, under one header and shared widths."""
+    fake_models(
+        monkeypatch,
+        {
+            "bb:1": (["embedding"], "23M", 512),
+            "a:1": (["completion", "tools"], "3.35B", None),
+        },
+    )
+    code, out, _ = invoke(capsys, "models", "--host", "h")
     assert code == cli.EXIT_OK
-    assert lines[:3] == [
-        "models:",
-        "a:1  completion, tools  3B  Q4",
-        "b:1  embedding  23M  Q4  unsupported",
+    assert out.splitlines() == [
+        "pulled models:",
+        "  NAME  PARAMS  QUANT  CONTEXT  CAPABILITIES",
+        "  a:1    3.35B  Q4           -  completion, tools",
+        "",
+        "not available for ollama-model-arena:",
+        "  bb:1     23M  Q4         512  embedding",
     ]
-    assert "stage-1  13 cases  (default)" in lines
 
 
-def test_list_with_ollama_down(capsys, monkeypatch):
-    """list with Ollama unreachable is a readiness error."""
+def test_models_without_a_skip_has_no_footer(capsys, monkeypatch):
+    """When every model has tools, nothing follows the table."""
+    fake_models(monkeypatch, {"a:1": (["tools"], "3B", 4096)})
+    code, out, _ = invoke(capsys, "models", "--host", "h")
+    assert code == cli.EXIT_OK
+    assert out.splitlines()[-1] == "  a:1       3B  Q4        4096  tools"
+
+
+def test_models_with_none_pulled(capsys, monkeypatch):
+    """No models pulled says so, with no table."""
+    fake_models(monkeypatch, {})
+    code, out, _ = invoke(capsys, "models", "--host", "h")
+    assert code == cli.EXIT_OK
+    assert out == "no models pulled\n"
+
+
+def test_bare_models_prints_its_page_then_the_table(capsys, monkeypatch):
+    """Typed alone, models prints its page, a blank line, then the table."""
+    fake_models(monkeypatch, {"a:1": (["tools"], "3B", 4096)})
+    code, out, _ = invoke(capsys, "models")
+    page = cli.command_page(cli_models, args.add_models)
+    assert code == cli.EXIT_OK
+    assert out.startswith("        Ollama Model Arena -- Models\n")
+    assert out == f"{page}\n\npulled models:\n" + (
+        "  NAME  PARAMS  QUANT  CONTEXT  CAPABILITIES\n"
+        "  a:1       3B  Q4        4096  tools\n"
+    )
+
+
+def test_models_with_ollama_down(capsys, monkeypatch):
+    """models with Ollama unreachable is a readiness error."""
     from ollama_model_arena import client
 
     def down(host):
@@ -281,16 +412,68 @@ def test_list_with_ollama_down(capsys, monkeypatch):
         raise client.OllamaError("cannot reach Ollama at x")
 
     monkeypatch.setattr(client, "installed_models", down)
-    code, _, err = invoke(capsys, "list")
+    code, _, err = invoke(capsys, "models")
     assert code == cli.EXIT_ERROR
     assert err == "ollama-model-arena: cannot reach Ollama at x\n"
 
 
-def test_list_stray(capsys):
-    """A word after list is a stray."""
-    code, _, err = invoke(capsys, "list", "models")
+def test_models_stray(capsys):
+    """A word after models is a stray."""
+    code, _, err = invoke(capsys, "models", "x")
     assert code == cli.EXIT_ERROR
-    assert "list takes nothing after it: 'models'" in err
+    assert "models takes nothing after it: 'x'" in err
+
+
+def test_list_is_retired(capsys):
+    """list is no longer a command: argparse refuses it."""
+    code, _, err = invoke(capsys, "list")
+    assert code == cli.EXIT_ARGPARSE
+    assert "invalid choice: 'list'" in err
+
+
+def test_run_help_points_to_suites(capsys):
+    """run's --suite help points to 'suites' rather than listing them."""
+    page = " ".join(args.command_help(args.add_run).split())
+    assert "(default: stage-1; see 'suites')" in page
+
+
+def test_bare_suites_prints_its_page_then_the_table(capsys):
+    """Typed alone, suites prints its page, then each suite's cases by kind."""
+    stage = suite.load("stage-1")
+    loaded = stage["cases"]
+    counts = [len(loaded)] + [
+        sum(case["type"] == kind for case in loaded) for kind in suite.TYPES
+    ]
+    code, out, _ = invoke(capsys, "suites")
+    page = cli.command_page(cli_suites, args.add_suites)
+    assert code == cli.EXIT_OK
+    assert out.startswith(f"{page}\n\nbuilt-in suites:\n")
+    assert stage["description"]
+    assert out.splitlines()[-2:] == [
+        "  NAME     CASES  NATIVE  MCP  SKILL  DESCRIPTION",
+        "  stage-1     {:>2}  {:>6}  {:>3}  {:>5}  {}  (default)".format(
+            *counts, stage["description"]
+        ),
+    ]
+
+
+def test_suites_stray(capsys):
+    """A word after suites is a stray."""
+    code, _, err = invoke(capsys, "suites", "x")
+    assert code == cli.EXIT_ERROR
+    assert "suites takes nothing after it: 'x'" in err
+
+
+def test_a_model_not_pulled_is_readiness(capsys, monkeypatch, tmp_path):
+    """A model Ollama does not have stops the run before it starts, exit 1."""
+    from ollama_model_arena import client, crib
+
+    (tmp_path / "ollama-model-arena").mkdir()
+    monkeypatch.setattr(client, "installed_models", lambda host: ["m:latest"])
+    monkeypatch.setattr(crib, "run", lambda *_: pytest.fail("the arena started"))
+    code, _, err = invoke(capsys, "run", str(tmp_path), "--models", "m", "nope:1")
+    assert code == cli.EXIT_ERROR
+    assert err == "ollama-model-arena: model not pulled: nope:1\n"
 
 
 def test_stray_after_street_fighter(capsys, monkeypatch):

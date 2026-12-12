@@ -3,35 +3,49 @@
 
 https://github.com/east-van-ai/ollama-model-arena
 
-Runs one suite against each model and prints a ranked table. The suite
-measures agentic use, not chat: every case offers the model tools (native
-functions, a frozen MCP tool list, or a skill menu with read_skill), answers
-its tool calls with canned results, and scores what it did with fixed rules.
-No model judges another. --suite picks the suite; without it, the latest.
+Runs one suite against each model and prints a ranked table. Each case
+offers tools, answers every call with a canned result, and scores what the
+model did with fixed rules.
 
-The run happens in the arena: a container with no network, started with
---runtime (Docker by default). It can write only the project folder and reach
-only Ollama, through hello-127. The first line says so. --street-fighter runs
-without the arena, on this machine with full network and disk, after a
-warning and a three-second countdown; the report records which.
+the arena:
+    A container with no network: Apple Container when it is running,
+    Docker otherwise. It writes only the project folder and reaches only
+    Ollama, through hello-127, which must be on PATH. The first line of
+    every run says so.
 
-Ollama's own capabilities decide support: a model without tools is listed as
-unsupported and never loads. Each supported model gets an untimed warm-up,
-then a thinking probe: asked to think once, it refused, ignored the request,
-or thought. Latency is the mean time per chat request, shown beside the
-score and never part of it.
+--street-fighter:
+    Runs on this machine instead, with full network and disk, after a
+    warning and a three-second countdown. The report records which.
 
-The criteria, each 0-100: Select (the right tool or skill), Args (argument
-values), Schema (arguments valid against the tool's schema), Restr (no call
-that was not expected), Result (the answer uses the tool's result), and
-Consist (the same calls on every repeat, needs --repeats 2 or more). A "-"
-means the suite never tested that criterion, and the score leaves it out.
+support:
+    A model without 'tools' in its capabilities is unsupported and never
+    loads. Each supported model gets an untimed warm-up, then a thinking
+    probe: asked to think once, it refused, ignored the request, or thought.
 
-Inside a project folder made by init, the run writes one folder there,
-report-SUITE-TIME/: report.json keeps every call, answer, failure tag, and
-timing, with the settings, and each scored model writes its own Markdown
-report, cut at 100 lines. Outside a project folder, run prints the table and
-writes nothing, and asks no model for a report.
+files:
+    Each run writes report-SUITE-TIME/ into the project folder made by
+    'init': report.json, with every call, answer, failure tag, timing, and
+    setting, and one Markdown report per scored model, cut at 100 lines.
+    Without a project folder, run refuses before it starts.
+
+Ctrl-C:
+    Stops the run and keeps what finished. The run folder holds each
+    finished model, ranked; the model cut off reads 'interrupted', with no
+    scores, and 'show' marks the run. Before the first model starts,
+    nothing is written. Exits 130.
+
+columns:
+    Score:    the weighted mean of the criteria below
+    Select:   the right tool or skill
+    Args:     the argument values
+    Schema:   arguments valid against the tool's schema
+    Restr:    no call that was not expected
+    Result:   the answer uses the tool's result
+    Consist:  the same calls on every repeat; needs --repeats 2 or more
+    Avg ms:   the mean time per chat request, never scored
+
+    Each criterion runs 0 to 100. '-' means the suite never tested it, and
+    the score leaves it out.
 """
 
 import sys
@@ -42,6 +56,7 @@ from . import (
     client,
     crib,
     failures,
+    interrupts,
     model_report,
     project,
     report,
@@ -49,7 +64,7 @@ from . import (
     scoring,
     suite,
 )
-from .errors import ReadinessError, RuntimeFailure
+from .errors import Interrupted, ReadinessError, RuntimeFailure
 
 HELP = "run a suite against models and rank them"
 USAGE = "ollama-model-arena run PATH --models MODEL [MODEL ...] [options]"
@@ -76,14 +91,14 @@ def check_weights(weights):
 
 
 def check_models(host, models):
-    """Refuse the run when Ollama is unreachable or a model is not installed."""
+    """Refuse the run when Ollama is unreachable or a model is not pulled."""
     try:
         installed = set(client.installed_models(host))
     except client.OllamaError as failure:
         raise ReadinessError(str(failure)) from None
     missing = [model for model in models if full_name(model) not in installed]
     if missing:
-        raise ReadinessError(f"model not installed: {', '.join(missing)}")
+        raise ReadinessError(f"model not pulled: {', '.join(missing)}")
 
 
 def probe(host, model, options):
@@ -176,6 +191,7 @@ def run(path, parsed):
     from .args import installed_version  # args imports this module for HELP and USAGE
 
     project.check_path(path)
+    project.check_project(path)
     try:
         loaded = suite.load(parsed.suite)
     except suite.SuiteError as failure:
@@ -209,6 +225,9 @@ def run(path, parsed):
         "boxed": INSIDE is not None,
         "runtime": INSIDE,
         "weights": weights,
+        "toolsets": loaded["toolsets"],
+        "skillsets": loaded["skillsets"],
+        "case_descriptions": loaded["case_descriptions"],
         "host": parsed.host,
         "ollama_version": client.server_version(parsed.host),
         "arena_version": installed_version(),
@@ -220,31 +239,42 @@ def run(path, parsed):
             file=sys.stderr,
         )
 
-    target = project.folder(path)
-    writing = target.is_dir()
     entries, reports = [], {}
-    for model in parsed.models:
-        entry = run_one(model, cases, weights, options, parsed)
-        if writing and entry["status"] == "ok":
-            reports[model] = ask_report(entry, loaded, options, parsed)
-        entries.append(entry)
+    running = None
+    try:
+        for model in parsed.models:
+            running = model
+            entries.append(run_one(model, cases, weights, options, parsed))
+            running = None
+            if entries[-1]["status"] == "ok":
+                reports[model] = ask_report(entries[-1], loaded, options, parsed)
+    except KeyboardInterrupt:
+        print(file=sys.stderr)  # Ctrl-C leaves the cursor after ^C
+        settings["interrupted"] = True
+        if running is not None:
+            entries.append(
+                {"model": running, "status": "interrupted", "reason": "Ctrl-C"}
+            )
 
+    with interrupts.sheltered():
+        run_folder = write_run(path, settings, entries, reports)
+    if settings.get("interrupted"):
+        raise Interrupted(kept=run_folder)
+    print(f"\nreport: {run_folder}")
+
+
+def write_run(path, settings, entries, reports):
+    """Rank the entries, print the table, write the run folder, and return its path."""
     settings["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
     ranked = scoring.rank(entries)
     print(report.settings_line(settings))
     print()
     print(report.table(ranked))
 
-    if not writing:
-        print(
-            f"\nno project folder in {path}, so nothing was written; "
-            f"`ollama-model-arena init {path}` makes one",
-            file=sys.stderr,
-        )
-        return
-    run_folder = target / project.run_name(name, started)
+    started = datetime.fromisoformat(settings["started_at"])
+    run_folder = project.folder(path) / project.run_name(settings["suite"], started)
     report.write_json(run_folder / "report.json", settings, ranked)
     for entry in ranked:
         if entry["model"] in reports:
             model_report.write(run_folder, entry, *reports[entry["model"]])
-    print(f"\nreport: {run_folder}")
+    return run_folder

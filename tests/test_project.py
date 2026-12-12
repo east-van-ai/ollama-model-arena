@@ -107,13 +107,23 @@ def test_run_writes_a_folder_inside_a_project(capsys, monkeypatch, tmp_path):
     assert (folders[0] / "report.json").is_file()
 
 
-def test_run_outside_a_project_writes_nothing(capsys, monkeypatch, tmp_path):
-    """Outside a project folder, run prints the table and leaves PATH empty."""
-    fake_ollama(monkeypatch)
-    code, out, err = invoke(capsys, "run", str(tmp_path), "--models", "m")
-    assert code == cli.EXIT_OK
-    assert "Rank" in out
-    assert "nothing was written" in err
+@pytest.mark.parametrize("extra", [[], ["--street-fighter"]])
+def test_run_without_a_project_folder_refuses(capsys, monkeypatch, tmp_path, extra):
+    """No project folder refuses the run before Ollama is asked, naming init."""
+    from ollama_model_arena import client
+
+    def untouched(*args):
+        """Fail the test if the run reaches Ollama."""
+        raise AssertionError("the run asked Ollama")
+
+    monkeypatch.setattr(client, "installed_models", untouched)
+    code, out, err = invoke(capsys, "run", str(tmp_path), "--models", "m", *extra)
+    assert code == cli.EXIT_ERROR
+    assert out == ""
+    assert err.strip() == (
+        f"ollama-model-arena: no project folder in {tmp_path}: "
+        f"make one with `ollama-model-arena init {tmp_path}`"
+    )
     assert list(tmp_path.iterdir()) == []
 
 

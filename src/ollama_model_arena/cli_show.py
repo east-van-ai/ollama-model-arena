@@ -3,21 +3,42 @@
 
 https://github.com/east-van-ai/ollama-model-arena
 
-Reads the run folders in PATH's project folder, without calling any model.
+Reads back the runs in PATH's project folder. With PATH alone, it lists
+them. With RUN, a number from that list or a run name, it prints that run
+again: settings, ranked table, toolsets and skillsets, the models with
+their facts, case grid, failures, and a legend of the failure kinds.
 
-With PATH alone, it lists the runs newest first, numbered from 1: number,
-run name, start time, suite, models, and the top model. 1 is always the
-newest, so the numbers shift as runs land; a run's name never does.
+the list:
+    Newest first, numbered from 1, with the start time, suite, models, and
+    top model. 1 is always the newest, so numbers shift as runs land; a
+    run's name never does.
 
-With RUN, a number from that list or a run name, it prints that run again:
-its settings, the ranked table, then a case grid. The grid has one row per
-case and one column per scored model, numbered in ranked order with a legend
-above. Each cell is the case's score from 0 to 100, weighted with the run's
-own weights. A "-" means nothing in that case applied.
+models:
+    Model:         each scored model, numbered as the grid's columns
+    Params:        the number of parameters
+    Quant:         the quantization
+    Context:       the most tokens the model can take at once; the run
+                   itself used num_ctx, on the settings line
+    Capabilities:  what Ollama said the model can do
 
-Last comes the failures view: per model, each kind of failure with the case,
-how many repeats showed it (3/3 is a habit, 1/3 a slip), and one real call
-or answer as its example. Failures never feed the score.
+    '-' means the report has no value.
+
+case grid:
+    Case:          the case's name
+    1, 2, ...:     each scored model's score, 0 to 100, in ranked order
+    Offers:        the toolset and skillset the case offered
+    What it asks:  what the case asks the model to do
+
+    '-' means nothing in that case applied.
+
+failures:
+    Case:     the case, in the grid's order
+    Kind:     how the model failed; the legend under the list says what
+              each kind means
+    Repeats:  how many repeats showed it: 3/3 is a habit, 1/3 a slip
+    Example:  one real call or answer
+
+    Failures never feed the score.
 """
 
 import json
@@ -55,21 +76,34 @@ def listing_line(number, run_folder):
     return (
         f"{number:>3}  {run_folder.name}  {settings['started_at']}  "
         f"{settings['suite']}  {', '.join(settings['models'])}  top: {top}"
+        f"{'  (interrupted)' if settings.get('interrupted') else ''}"
     )
 
 
 def print_run(run_folder):
-    """Print one run's settings, its ranked table, and its case grid."""
+    """Print one run's settings, ranked table, sets, models, case grid, and failures."""
     data = load_report(run_folder / "report.json")
     settings = data["settings"]
     print(report.settings_line(settings))
     print()
     print(report.table(data["models"]))
     print()
-    print(report.case_grid(data["models"], settings["weights"]))
+    described = report.toolset_lines(settings)
+    if described:
+        print(described)
+        print()
+    print(
+        report.case_grid(
+            data["models"], settings["weights"], settings.get("case_descriptions")
+        )
+    )
     print()
     print("failures:")
     print(failures.lines(data["models"]))
+    meanings = failures.legend(data["models"])
+    if meanings:
+        print()
+        print(meanings)
 
 
 def run(path, ref, parsed):
