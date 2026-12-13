@@ -43,6 +43,7 @@ columns:
     Result:   the answer uses the tool's result
     Consist:  the same calls on every repeat; needs --repeats 2 or more
     Avg ms:   the mean time per chat request, never scored
+    Total:    the time of all chat requests summed, never scored
 
     Each criterion runs 0 to 100. '-' means the suite never tested it, and
     the score leaves it out.
@@ -268,13 +269,17 @@ def write_run(path, settings, entries, reports):
     settings["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
     ranked = scoring.rank(entries)
     print(report.settings_line(settings))
+    print(report.context_line(settings))
     print()
     print(report.table(ranked))
 
     started = datetime.fromisoformat(settings["started_at"])
     run_folder = project.folder(path) / project.run_name(settings["suite"], started)
     report.write_json(run_folder / "report.json", settings, ranked)
+    scored = sum(1 for entry in ranked if entry.get("rank") is not None)
     for entry in ranked:
         if entry["model"] in reports:
-            model_report.write(run_folder, entry, *reports[entry["model"]])
+            model_report.write(
+                run_folder, entry, *reports[entry["model"]], settings, scored
+            )
     return run_folder

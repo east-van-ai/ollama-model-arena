@@ -64,7 +64,7 @@ def test_ctrl_c_mid_model_keeps_the_finished_ones(capsys, monkeypatch, boxed_run
     folder, data = the_run(boxed_run)
     assert code == cli.EXIT_INTERRUPTED == 130
     assert err.endswith(f"ollama-model-arena: interrupted, kept {folder}\n")
-    assert "interrupted" in out.splitlines()[0]
+    assert "interrupted" in out.splitlines()[1]
     assert data["settings"]["interrupted"] is True
     assert data["settings"]["finished_at"]
     assert [(m["model"], m["status"], m["rank"]) for m in data["models"]] == [
@@ -132,7 +132,7 @@ def test_the_host_stays_quiet_when_the_box_said_so(capsys, monkeypatch, tmp_path
 
 
 def test_show_marks_an_interrupted_run(capsys, tmp_path):
-    """The listing and the run's settings line both say interrupted."""
+    """The listing and the run's when-and-where line both say interrupted."""
     write_run(tmp_path, "report-stage-1-20261211-090000", interrupted=True)
     write_run(tmp_path, "report-stage-1-20261210-090000")
     _, out, _ = invoke(capsys, "show", str(tmp_path))
@@ -140,7 +140,7 @@ def test_show_marks_an_interrupted_run(capsys, tmp_path):
     assert first.endswith("  (interrupted)")
     assert "interrupted" not in second
     _, out, _ = invoke(capsys, "show", str(tmp_path), "1")
-    assert out.splitlines()[0].endswith(", interrupted")
+    assert out.splitlines()[1].endswith(", interrupted")
 
 
 def test_ctrl_c_as_the_box_starts_still_removes_it(monkeypatch, tmp_path):

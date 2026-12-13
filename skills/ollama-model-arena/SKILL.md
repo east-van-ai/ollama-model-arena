@@ -93,19 +93,25 @@ A run folder, `ollama-model-arena/report-SUITE-TIME/`, holds:
 
 - `report.json`: every number, call, answer, and failure tag. Take numbers
   from here and nowhere else.
-- One `.md` per scored model. The part above the `---` line comes from code.
-  The part below is the model's own prose about its run, never scored, and
-  often wrong about its own numbers. Quote it as the model's view, never as
-  fact.
+- One `.md` per scored model. The part above the `---` line comes from code:
+  the rank, the run's settings, the model's row of the ranked table, and its
+  failures. The part below is the model's own prose about its run, never
+  scored, and often wrong about its own numbers. Quote it as the model's
+  view, never as fact.
 
 A run stopped by Ctrl-C is kept and marked `interrupted` in `show`'s
-listing and settings line. Its finished models are ranked as usual. The
-model cut off reads `interrupted`, unscored, and models never started are
-missing. Say it was interrupted whenever you cite it.
+listing and on the line under the settings. Its finished models are ranked
+as usual. The model cut off reads `interrupted`, unscored, and models never
+started are missing. Say it was interrupted whenever you cite it.
+
+A run made with `--street-fighter` is marked `(street-fighter)` in the
+listing and `street-fighter, not boxed` under the settings line. Say it ran
+outside the box whenever you cite it.
 
 `show PATH RUN` prints, in order:
 
-1. the settings and the ranked table;
+1. the settings, a line on when and where the run ran (start, duration,
+   box, Ollama and arena versions), and the ranked table;
 2. the toolsets and skillsets, a line on each;
 3. the scored models, numbered as the grid's columns, with their
    parameters, quantization, context length, and capabilities;

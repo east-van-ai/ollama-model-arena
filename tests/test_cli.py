@@ -229,7 +229,27 @@ def test_show_a_run_by_number_and_by_name(capsys, tmp_path):
     assert by_number == by_name
     lines = by_number.splitlines()
     assert lines[0].startswith("stage-1, 0 cases x 1 repeats")
-    assert lines[2].startswith("Rank  Model")
+    assert lines[1].startswith("started ")
+    assert lines[3].startswith("Rank  Model")
+
+
+def test_show_prints_where_the_run_ran_under_the_settings(capsys, tmp_path):
+    """The when-and-where line follows the settings line, before the blank line."""
+    write_run(tmp_path, "report-stage-1-20261001-090000", boxed=True, runtime="docker")
+    _, out, _ = invoke(capsys, "show", str(tmp_path), "1")
+    lines = out.splitlines()
+    assert lines[1].endswith(", boxed (docker)")
+    assert lines[3].startswith("Rank  Model")
+
+
+def test_show_listing_marks_an_unboxed_run(capsys, tmp_path):
+    """An unboxed run ends its listing line with (street-fighter); a boxed one not."""
+    write_run(tmp_path, "report-stage-1-20261001-090000", boxed=True)
+    write_run(tmp_path, "report-stage-1-20261002-090000", boxed=False)
+    _, out, _ = invoke(capsys, "show", str(tmp_path))
+    lines = out.splitlines()
+    assert lines[0].endswith("(street-fighter)")
+    assert not lines[1].endswith("(street-fighter)")
 
 
 def test_show_prints_the_toolsets_under_the_ranked_table(capsys, tmp_path):

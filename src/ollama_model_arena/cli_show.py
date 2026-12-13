@@ -77,6 +77,7 @@ def listing_line(number, run_folder):
         f"{number:>3}  {run_folder.name}  {settings['started_at']}  "
         f"{settings['suite']}  {', '.join(settings['models'])}  top: {top}"
         f"{'  (interrupted)' if settings.get('interrupted') else ''}"
+        f"{'  (street-fighter)' if settings.get('boxed') is False else ''}"
     )
 
 
@@ -85,6 +86,7 @@ def print_run(run_folder):
     data = load_report(run_folder / "report.json")
     settings = data["settings"]
     print(report.settings_line(settings))
+    print(report.context_line(settings))
     print()
     print(report.table(data["models"]))
     print()

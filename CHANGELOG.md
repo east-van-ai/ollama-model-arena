@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
+### Added
+
+- The ranked table gains `Total` after `Avg ms`: each model's chat requests summed,
+  as `1m 56s`. Older reports show it too.
+- The settings line in `run` and `show PATH RUN` names `max_turns` and
+  `report_tokens`.
+- A line under it says when and where the run ran: the start time, how long it took
+  (`took 2m 21s`), `boxed (docker)` or `street-fighter, not boxed`, and the Ollama
+  and arena versions. The `show` listing marks an unboxed run `(street-fighter)`.
+- Above its line, each model's Markdown report gives its rank, the run's two settings
+  lines, and its row of the ranked table.
+
+### Changed
+
+- The settings line holds only what shapes the scores. The start time moved to the
+  line under it.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

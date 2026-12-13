@@ -1,6 +1,7 @@
 """The ranked table for the terminal and the JSON report for the record."""
 
 import json
+from datetime import datetime
 
 from . import columns, scoring
 
@@ -15,12 +16,28 @@ HEADERS = (
     "Result",
     "Consist",
     "Avg ms",
+    "Total",
 )
 
 
 def percent(value):
     """Return a 0-1 criterion as a whole percentage, or "-" when it is N/A."""
     return "-" if value is None else f"{100 * value:.0f}"
+
+
+def total_ms(entry):
+    """Return the summed time of every chat request in a model's cases, or None.
+
+    The warm-up, the thinking probe, and the model's Markdown report are not
+    timed, so they stay out. Reported only, never scored.
+    """
+    request_ms = [
+        ms
+        for case in entry.get("cases", [])
+        for rep in case.get("repeats", [])
+        for ms in rep["request_ms"]
+    ]
+    return sum(request_ms) if request_ms else None
 
 
 def table_rows(entries):
@@ -33,6 +50,7 @@ def table_rows(entries):
             )
             continue
         avg_ms = entry["avg_ms"]
+        total = total_ms(entry)
         rows.append(
             [
                 str(entry["rank"]),
@@ -40,6 +58,7 @@ def table_rows(entries):
                 f"{entry['score']:.1f}",
                 *(percent(entry["criteria"][name]) for name in scoring.CRITERIA),
                 "-" if avg_ms is None else f"{avg_ms:.0f}",
+                "-" if total is None else duration(total / 1000),
             ]
         )
     return rows
@@ -62,16 +81,64 @@ def table(entries):
     return "\n".join([line(rows[0]), rule, *(line(row) for row in rows[1:])])
 
 
+def duration(seconds):
+    """Return whole seconds as `45s`, `41m 12s`, or `1h 4m 12s`.
+
+    Leading zero units are dropped; inner ones stay, as in `1h 0m 5s`.
+    """
+    hours, rest = divmod(int(seconds), 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f"{hours}h {minutes}m {secs}s"
+    if minutes:
+        return f"{minutes}m {secs}s"
+    return f"{secs}s"
+
+
 def settings_line(settings):
-    """Return the run settings that shape the scores, on one line."""
+    """Return the run settings that shape the outcome, on one line.
+
+    `max_turns` and `report_tokens` are left out of a report that lacks them.
+    """
     seed = "none" if settings["seed"] is None else settings["seed"]
+    limits = "".join(
+        f", {key} {settings[key]}"
+        for key in ("max_turns", "report_tokens")
+        if settings.get(key) is not None
+    )
     return (
         f"{settings['suite']}, {settings['cases']} cases x "
         f"{settings['repeats']} repeats, temperature {settings['temperature']}, "
-        f"seed {seed}, num_ctx {settings['num_ctx']}, "
-        f"started {settings['started_at']}"
-        f"{', interrupted' if settings.get('interrupted') else ''}"
+        f"seed {seed}, num_ctx {settings['num_ctx']}{limits}"
     )
+
+
+def context_line(settings):
+    """Return when and where the run ran, on one line.
+
+    The start time, how long the run took, and `interrupted` come first.
+    The box follows: boxed names its runtime, unboxed reads street-fighter.
+    The Ollama and arena versions close the line. Each part a report does
+    not record is left out. The duration is reported only, never scored.
+    """
+    parts = [f"started {settings['started_at']}"]
+    if settings.get("finished_at"):
+        elapsed = datetime.fromisoformat(
+            settings["finished_at"]
+        ) - datetime.fromisoformat(settings["started_at"])
+        parts.append(f"took {duration(elapsed.total_seconds())}")
+    if settings.get("interrupted"):
+        parts.append("interrupted")
+    if settings.get("boxed") is not None:
+        parts.append(
+            f"boxed ({settings.get('runtime') or 'unknown runtime'})"
+            if settings["boxed"]
+            else "street-fighter, not boxed"
+        )
+    for label, key in (("ollama", "ollama_version"), ("arena", "arena_version")):
+        if settings.get(key):
+            parts.append(f"{label} {settings[key]}")
+    return ", ".join(parts)
 
 
 def toolset_lines(settings):

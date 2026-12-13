@@ -1,6 +1,6 @@
 [project]
 name = "ollama-model-arena"
-version = "0.2.0"
+version = "0.2.1"
 description = "Rank local Ollama models on tool calling with deterministic scoring"
 readme = "README.md"
 authors = [

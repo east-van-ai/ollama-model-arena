@@ -201,9 +201,9 @@ the step the skill named, and both tags show. Tags never feed the score.
 
 ## Model reports
 
-Each scored model writes its own Markdown report, as the last chat of its run.
-Code writes the top: the model's facts from Ollama, the probe, and its failure
-tags. Below the line is the model's prose, asked for in at most 100 lines.
+Each scored model writes its own Markdown report, as its run's last chat.
+Code writes the top: rank, settings, table row, Ollama's facts, the probe,
+and failure tags. Below the line is the model's prose, at most 100 lines.
 
 Every number in a report comes from code. Nothing is read back from the
 prose, which is never scored, since a model often misstates its own figures.

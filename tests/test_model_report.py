@@ -1,12 +1,14 @@
 """Each model's own report: the cut at 100 lines, the header from code, the file."""
 
-from ollama_model_arena import client, model_report, suite
+from ollama_model_arena import client, model_report, report, scoring, suite
 
 ENTRY = {
     "model": "hf.co/x/y:Q4",
     "status": "ok",
+    "rank": 2,
     "score": 61.5,
-    "criteria": {"selection": 0.5, "args": None},
+    "criteria": {name: None for name in scoring.CRITERIA} | {"selection": 0.5},
+    "avg_ms": 1200.0,
     "capabilities": ["tools", "completion"],
     "family": "llama",
     "parameter_size": "3B",
@@ -20,6 +22,20 @@ ENTRY = {
     ],
 }
 PROMPTS = suite.load("stage-1")["prompts"]
+SETTINGS = {
+    "suite": "stage-1",
+    "cases": 13,
+    "repeats": 3,
+    "temperature": 0.6,
+    "seed": None,
+    "num_ctx": 8192,
+    "max_turns": 6,
+    "report_tokens": 4096,
+    "started_at": "2026-12-13T15:59:57-07:00",
+    "finished_at": "2026-12-13T16:02:18-07:00",
+    "boxed": True,
+    "runtime": "docker",
+}
 
 
 def test_short_text_is_kept_whole():
@@ -68,7 +84,7 @@ def test_a_failed_chat_becomes_the_note():
 
 def test_file_has_the_header_then_the_prose(tmp_path):
     """The file is named safely, opens with facts from code, and ends with the prose."""
-    path = model_report.write(tmp_path, ENTRY, "# My run", None)
+    path = model_report.write(tmp_path, ENTRY, "# My run", None, SETTINGS, 4)
     text = path.read_text()
     assert path.name == "hf.co-x-y-Q4.md"
     assert text.startswith("# hf.co/x/y:Q4\n")
@@ -79,8 +95,8 @@ def test_file_has_the_header_then_the_prose(tmp_path):
 
 def test_header_ends_its_failures_with_the_legend():
     """The failures block says what each kind this model hit means."""
-    lines = model_report.header(ENTRY).splitlines()
-    close = lines.index("```", lines.index("```text"))
+    lines = model_report.header(ENTRY, SETTINGS, 4).splitlines()
+    close = lines.index("```", lines.index("Failures:"))
     assert lines[close - 3 : close] == [
         "",
         "  Kind    What it means",
@@ -91,4 +107,32 @@ def test_header_ends_its_failures_with_the_legend():
 def test_header_has_no_legend_without_failures():
     """A model that failed nothing gets no legend."""
     clean = {**ENTRY, "failures": []}
-    assert "What it means" not in model_report.header(clean)
+    assert "What it means" not in model_report.header(clean, SETTINGS, 4)
+
+
+def test_header_names_the_rank_among_the_scored_models():
+    """The facts open with the model's rank of how many were scored; one is singular."""
+    lines = model_report.header(ENTRY, SETTINGS, 4).splitlines()
+    assert "- Rank 2 of 4 scored models" in lines
+    assert lines.index("- Rank 2 of 4 scored models") < lines.index(
+        "- Capabilities: completion, tools"
+    )
+    alone = {**ENTRY, "rank": 1}
+    assert "- Rank 1 of 1 scored model" in (
+        model_report.header(alone, SETTINGS, 1).splitlines()
+    )
+
+
+def test_header_run_block_holds_the_settings_and_the_table_row():
+    """Run: settings line, context line, then this model's table row, before Failures."""
+    lines = model_report.header(ENTRY, SETTINGS, 4).splitlines()
+    start = lines.index("Run:")
+    assert lines[start + 2 : start + 5] == [
+        "```text",
+        report.settings_line(SETTINGS),
+        "started 2026-12-13T15:59:57-07:00, took 2m 21s, boxed (docker)",
+    ]
+    row = lines[start + 8]
+    assert row.split()[:4] == ["2", "hf.co/x/y:Q4", "61.5", "50"]
+    assert lines[start + 9] == "```"
+    assert lines.index("Failures:") > start + 9
